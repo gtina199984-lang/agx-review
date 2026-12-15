@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
+<link rel="preconnect" href="https://mantledb.sh" crossorigin>
+<meta name="description" content="AGX选款参考：同事一起看款、点通过/淘汰，结果实时共享">
 <title>AGX选款参考</title>
 <style>
 :root{
@@ -140,6 +142,24 @@ ul.check li::before{content:"○";font-size:11px;top:11px}
 .lb-close{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:2;
   min-width:44px;min-height:44px;border-radius:999px;border:none;background:rgba(255,255,255,.16);
   color:#fff;font-size:20px;line-height:1}
+.searchbar{position:sticky;top:0;z-index:21;background:var(--bg);padding:12px 0 0}
+.searchbar input{width:100%;min-height:48px;padding:12px 16px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.filters{top:64px}
+.progress{height:8px;background:var(--ph);border-radius:99px;overflow:hidden;margin-top:10px}
+.progress i{display:block;height:100%;background:#16a34a;border-radius:99px;transition:width .3s}
+.records{margin-top:28px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.records h2{margin:0 0 4px;font-size:16px}
+.records .hint{color:var(--sub);font-size:12.5px;margin:0 0 10px}
+.rec-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.rec-row .grow{flex:1;min-width:0}
+.rec-row .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-row .m{color:var(--sub);font-size:12.5px;margin-top:2px}
+.rec-row .btn{min-height:40px;flex:none}
+.pill{flex:none;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.pill.ok{background:var(--pub-bg);color:var(--pub)} .pill.no{background:#fee2e2;color:#b91c1c}
+@media(prefers-color-scheme:dark){.pill.no{background:#3a0d0d;color:#f87171}}
+.rbtn{min-height:52px;font-size:16px}
+.detail-sticky{position:sticky;bottom:0;background:var(--sheet);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);margin-top:18px}
 .toast{position:fixed;left:50%;bottom:calc(28px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   transform:translateX(-50%);background:var(--chip-on);color:var(--chip-on-ink);
   padding:10px 20px;border-radius:999px;font-size:14px;z-index:80;display:none}
@@ -158,11 +178,14 @@ ul.check li::before{content:"○";font-size:11px;top:11px}
       <button class="btn primary" id="copyResultBtn">复制审核结果</button>
       <button class="btn" id="rejectedBtn">已淘汰（0）</button>
     </div>
-    <p class="notice">审核结果实时共享，同事点完所有人都能看到，不用复制发来发去。</p>
+    <p class="notice">审核结果实时共享，同事点完所有人都能看到，不用复制发来发去。误点了可撤销/恢复。</p>
+    <div class="progress" aria-hidden="true"><i id="progressBar" style="width:0%"></i></div>
     <div class="syncrow"><span class="sync-status" id="syncStatus">正在加载共享审核状态…</span><button class="btn" id="retryBtn" style="display:none">重试</button></div>
   </section>
+  <div class="searchbar"><input id="searchInput" type="search" placeholder="搜索款名 / 颜色 / 关键词，如：深灰、镂空、SHEIN" aria-label="搜索款式"></div>
   <nav class="filters" id="filters" aria-label="按状态筛选"></nav>
   <main class="grid" id="grid"></main>
+  <section class="records" id="records" aria-label="审核记录"></section>
 </div>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true">
@@ -179,10 +202,14 @@ var ITEMS = [{"id": 3, "title": "款1 · 黑色镂空绑带", "styleName": "黑�
 var UPDATED = "2026-12-15";
 var STAGES = [
   {key:"all", label:"全部"},
+  {key:"unreviewed", label:"未审"},
   {key:"wait", label:"待审"},
   {key:"pool", label:"待拍"},
-  {key:"published", label:"已出片"}
+  {key:"published", label:"已出片"},
+  {key:"approved", label:"已通过"},
+  {key:"rejected", label:"已淘汰"}
 ];
+var query = "";
 var STAGE_LABEL = {wait:"待审", pool:"待拍", published:"已出片"};
 var current = "all";
 var viewRejected = false;
@@ -366,20 +393,46 @@ function updateTop(){
   var rb = document.getElementById("rejectedBtn");
   rb.textContent = (viewRejected ? "← 返回列表 · " : "") + "已淘汰（"+rej+"）";
   rb.className = "btn" + (viewRejected ? " primary" : "");
+  var unrev = count("unreviewed");
+  document.getElementById("progressBar").style.width = (ITEMS.length ? Math.round((ITEMS.length-unrev)/ITEMS.length*100) : 0)+"%";
   document.getElementById("summary").textContent =
-    "共 "+visibleItems().length+" 款 · 待拍 "+count("pool")+" · 已出片 "+count("published")+
+    "共 "+ITEMS.length+" 款 · 未审 "+unrev+" · 待拍 "+count("pool")+" · 已出片 "+count("published")+
     " · 已通过 "+approvedCount()+(rej ? " · 已淘汰 "+rej : "")+
     (UPDATED ? " · 更新于 "+UPDATED : "")+
     "。点开任意一款看大图、参数、台词和文案，每款下方可点通过/淘汰。";
 }
-function refresh(){ updateTop(); renderFilters(); renderGrid(); }
+function renderRecords(){
+  var entries=[];
+  ITEMS.forEach(function(it){ var r=recOf(it); if(r) entries.push({it:it,r:r}); });
+  entries.sort(function(a,b){ return a.r.time<b.r.time?1:-1; });
+  var el=document.getElementById("records");
+  el.innerHTML='<h2>审核记录（'+entries.length+'）</h2><p class="hint">所有人共享，最新在前。误点可在这里撤销/恢复。</p>'+
+    (entries.length ? entries.map(function(e){
+      var ok=e.r.status==="approved";
+      return '<div class="rec-row"><span class="pill '+(ok?"ok":"no")+'">'+(ok?"✓ 通过":"✕ 淘汰")+'</span>'+
+      '<div class="grow"><div class="t">'+esc(e.it.title)+'</div><div class="m">'+esc(e.r.reviewer)+' · '+esc(fmtTime(e.r.time))+'</div></div>'+
+      '<button class="btn" data-act="undo" data-id="'+e.it.id+'">'+(ok?"撤销":"恢复")+'</button></div>';
+    }).join("") : '<div class="rec-row"><div class="grow"><div class="m">还没有审核记录，点任意一款下方「通过 / 淘汰」开始。</div></div></div>');
+  bindReviewButtons(el,false);
+}
+function refresh(){ updateTop(); renderFilters(); renderGrid(); renderRecords(); }
 
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
-function count(key){
-  var v = visibleItems();
-  return key==="all" ? v.length : v.filter(function(i){return i.stage===key;}).length;
+function matchQuery(i){
+  if(!query) return true;
+  var hay = (i.title+" "+i.styleName+" "+i.color+" "+(i.notes||"")+" "+(STAGE_LABEL[i.stage]||"")).toLowerCase();
+  return query.toLowerCase().split(/\s+/).every(function(w){return hay.indexOf(w)>=0;});
 }
+function stageMatch(i,key){
+  var r=recOf(i);
+  if(key==="all") return !r || r.status!=="rejected";
+  if(key==="unreviewed") return !r;
+  if(key==="approved") return r && r.status==="approved";
+  if(key==="rejected") return r && r.status==="rejected";
+  return i.stage===key && (!r || r.status!=="rejected");
+}
+function count(key){ return ITEMS.filter(function(i){return stageMatch(i,key);}).length; }
 function priceOf(it){
   var m = (it.notes||"").match(/(From\s*\$[\d.]+|\$[\d.]+|¥[\d.]+)/);
   return m ? m[1].replace(/\s+/," ") : "";
@@ -387,7 +440,7 @@ function priceOf(it){
 function imgTag(it, cls){
   if(!it.image) return '<div class="ph"><span class="big">无图</span><span>'+
     '这款暂无图片，点开看参数'+'</span></div>';
-  return '<img class="'+cls+'" src="'+esc(it.image)+'" alt="'+esc(it.title)+'" loading="lazy" '+
+  return '<img class="'+cls+'" src="'+esc(it.image)+'" alt="'+esc(it.title)+'" loading="lazy" decoding="async" '+
     'onerror="this.outerHTML=\'<div class=&quot;ph&quot;><span class=&quot;big&quot;>无图</span><span>图片加载失败，点原款链接查看</span></div>\'">';
 }
 
@@ -402,13 +455,12 @@ function renderFilters(){
   };
 }
 function renderGrid(){
-  var list = viewRejected ? rejectedItems()
-    : visibleItems().filter(function(i){ return current==="all" || i.stage===current; });
+  var list = ITEMS.filter(function(i){ return stageMatch(i, viewRejected ? "rejected" : current) && matchQuery(i); });
   var grid = document.getElementById("grid");
   if(!list.length){
     grid.innerHTML = viewRejected
-      ? '<div class="empty">还没有淘汰的款<br>点上方「已淘汰」或筛选返回列表</div>'
-      : '<div class="empty">暂无'+(STAGE_LABEL[current]||"")+'款式<br>新款进来后会同步到这里</div>';
+      ? '<div class="empty">'+(query?'没有搜到「'+esc(query)+'」相关的淘汰款':'还没有淘汰的款')+'<br>点上方筛选返回列表</div>'
+      : '<div class="empty">'+(query?'没有搜到「'+esc(query)+'」，换个词试试':'暂无此类款式，新款进来后会同步到这里')+'</div>';
     return;
   }
   grid.innerHTML = list.map(function(it){
@@ -489,6 +541,7 @@ function openDetail(id){
     listBlk("反馈记录", it.feedback, "")+
     listBlk("发布前检查", it.checklist, "check")+
     (it.sourceUrl?'<div class="actions"><a class="btn primary" href="'+esc(it.sourceUrl)+'" target="_blank" rel="noopener">打开原款链接 ↗</a></div>':'')+
+    '<div class="detail-sticky">'+reviewButtonsHtml(it,true)+'</div>'+
     '</div>';
 
   var sheet = document.getElementById("sheet");
@@ -573,6 +626,7 @@ nameInput.value = reviewState.name || "";
 nameInput.addEventListener("input", function(){
   reviewState.name = this.value.trim(); saveName();
 });
+document.getElementById("searchInput").addEventListener("input", function(){ query=this.value.trim(); renderGrid(); });
 document.getElementById("copyResultBtn").onclick = copyResult;
 document.getElementById("rejectedBtn").onclick = function(){
   viewRejected = !viewRejected; refresh();
