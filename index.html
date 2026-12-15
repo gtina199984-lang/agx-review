@@ -230,7 +230,9 @@ var PARAMS = {
  11:"参数（均码偏S-M）：上衣衣长60/肩宽54（落肩）/胸围116/袖长57；短裙裙长36/腰围64-80（松紧）/臀围98，侧开衩约7cm，内里防走光短裤。面料：针织包芯纱（腈纶约50%+锦纶约28%+羊毛约12%+氨纶约10%），约300g，12-14针。",
  24:"平台款（SHEIN），详情页价 $44.69（划线价$117.53，买前以原款链接实时价为准）。斜肩宽松长袖+23大字母+条纹针织短裤。"
 };
+var GEMINI = {"3": {"title": "镜中冷调｜留白的黑色针织", "caption": "专柜的冷光里，黑是安静的底色。恰到好处的镂空，不露锋芒，只留给冬天一点呼吸。宽松上衣接住短打的利落，光腿神器与长靴藏进夜色，线条自有温度。", "script": "脚本15秒：专柜对镜站立微推针织肌理→微侧身展示镂空细节（不露胸）→镜头落到光腿神器长靴定格眼神。\n台词：「专柜的冷光，落在黑色针织上。克制的镂空，不喧哗，只给冬天留一点呼吸。松弛，短打，踩进长靴里，镜子里的线条刚刚好。」"}, "5": {"title": "咖啡店里的深灰｜抽绳收腰的午后", "caption": "咖啡香漫过深灰的针织。侧边抽绳轻轻收拢腰线，针织短裤利落干净。室内微光下，光腿神器与长靴接住秋意，把日常穿得清醒而柔软。", "script": "脚本15秒：咖啡店里面靠窗→手触抽绳收腰起身展示短裤轮廓→长靴定格垂眸。\n台词：「咖啡店的午后，深灰融进室内的微光。侧边抽绳轻轻收腰，利落又柔软。暖意裹着长靴，在秋冬里，保持一点温柔的克制。」"}};
 ITEMS.forEach(function(it){
+  var g=GEMINI[it.id]; if(g){ it.geminiTitle=g.title; it.geminiScript=g.script; it.geminiCaption=g.caption; }
   it.params = it.params || PARAMS[it.id] || "";
   it.specSheet = it.specSheet || "";
   it.views = it.views || {};
@@ -635,7 +637,7 @@ function openDetail(id){
     (it.params?blk("细节参数", it.params, false):phBlk("细节参数","参数待补：衣长/肩宽/腰围/裤长裙长/面料等放这里。"))+
     blk("备注", it.notes, false)+
     ((it.geminiScript||it.geminiCaption)
-      ? blk("Gemini 脚本（台词）", it.geminiScript, true)+blk("Gemini 文案（发布文案）", it.geminiCaption, true)
+      ? blk("Gemini 标题", it.geminiTitle, true)+blk("Gemini 脚本（台词）", it.geminiScript, true)+blk("Gemini 文案（发布文案）", it.geminiCaption, true)
       : phBlk("Gemini 文案与脚本","待Gemini文案脚本：平安找Gemini要、审核完放这里，用户审完点通过再下一步。"))+
     blk("画面说明", it.visualNotes, false)+
     blk("Gemini 原稿", it.geminiDraft, false)+
