@@ -376,7 +376,13 @@ function setReview(id, status, fromDetail){
     payload.reviews[String(id)] = null;
   }
   writing = true;
-  showToast("保存中…");
+  // 乐观更新：点完立刻反映（淘汰马上移出待审/全部，通过马上进待拍），不等网络
+  if(status){ reviewState.records[String(id)] = {status: status, reviewer: reviewerName(), time: new Date().toISOString()}; }
+  else { delete reviewState.records[String(id)]; }
+  lastRecordsJson = JSON.stringify(reviewState.records);
+  refresh();
+  if(openDetailId != null && status === "rejected") closeDetail();
+  showToast(status === "approved" ? "已通过 ✓，正在同步…" : status === "rejected" ? "已淘汰，正在同步…" : "已撤销，正在同步…");
   return fetch(API_URL, {method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)})
     .then(function(res){
       if(!res.ok) throw new Error("HTTP " + res.status);
@@ -393,6 +399,7 @@ function setReview(id, status, fromDetail){
     .catch(function(){
       writing = false;
       showToast("保存失败，请重试");
+      fetchShared();
       return false;
     });
 }
